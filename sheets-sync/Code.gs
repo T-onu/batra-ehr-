@@ -1,27 +1,26 @@
 /**
- * Batra Eye Hospital EHR -> Google Sheets (one-way, read-only copy)
+ * Batra Eye Hospital EHR -> Google Sheets (automatic, one-way, read-only copy)
  *
- * The database stays the single source of truth. This script logs in as a read-only
- * "Sync" user, copies the tables below into sheets every 10 minutes, and (optionally)
- * saves an .xlsx copy to a Drive folder. Editing the sheet never changes the EHR.
+ * Every 10 minutes this script reads the hospital data from Supabase through one read-only
+ * function (protected by a secret sync token) and rewrites these tabs:
+ *   OPD, OPD Investigations, IPD, Receipts, Patients, Optical, Pharmacy, Daily Collection, Stock
+ * A dated .xlsx copy is saved to Google Drive once a day. Editing the sheet never changes the EHR.
  *
- * Setup: see SETUP.md. Required Script Properties:
- *   SUPABASE_URL, SUPABASE_ANON_KEY, SYNC_EMAIL, SYNC_PASSWORD
- * Optional: XLSX_FOLDER_ID (Drive folder for the .xlsx copy), HIDE_COLUMNS (comma list, e.g. phone,address)
+ * Script Properties required:  SUPABASE_URL, SUPABASE_ANON_KEY, SYNC_TOKEN
+ * Optional:                    XLSX_FOLDER_ID  (Drive folder for daily .xlsx copies)
  */
-const TABLES = [
-  { sheet: 'Patients',       table: 'patients',       select: '*' },
-  { sheet: 'Visits',         table: 'visits',         select: '*,patients(name,uhid)' },
-  { sheet: 'Bills',          table: 'bills',          select: '*,patients(name,uhid)' },
-  { sheet: 'Payments',       table: 'payments',       select: '*,bills(bill_no)' },
-  { sheet: 'Admissions',     table: 'admissions',     select: '*,patients(name,uhid),beds(bed_no)' },
-  { sheet: 'Exams',          table: 'exams',          select: 'id,visit_id,patient_id,doctor,created_at,diagnosis:data->>diagnosis,treatment:data->>treatment,followup:data->>followup,patients(name,uhid)' },
-  { sheet: 'Investigations', table: 'investigations', select: '*,patients(name,uhid)' },
-  { sheet: 'Appointments',   table: 'appointments',   select: '*' },
-  { sheet: 'Stock',          table: 'stock_items',    select: '*' },
-  { sheet: 'Credit notes',   table: 'credit_notes',   select: '*,patients(name,uhid)' },
-  { sheet: 'Documents info', table: 'documents',      select: 'id,patient_id,doc_type,name,notes,file_name,created_at,deleted_at,patients(name,uhid)' },
+const SETS = [
+  { sheet: 'OPD',                set: 'opd',                text: ['UHID', 'Old UHID', 'Phone', 'OPD No', 'Old OPD No', 'Receipt No', 'Bill No', 'Txn / UTR'] },
+  { sheet: 'OPD Investigations', set: 'opd_investigations', text: ['UHID', 'Old UHID', 'Phone', 'OPD No', 'Receipt No', 'Bill No', 'Txn / UTR'] },
+  { sheet: 'IPD',                set: 'ipd',                text: ['UHID', 'Old UHID', 'Phone', 'IPD No', 'Old IPD No', 'Receipt No', 'Txn / UTR'] },
+  { sheet: 'Receipts',           set: 'receipts',           text: ['UHID', 'Receipt No', 'Bill No', 'OPD / IPD No', 'Txn / UTR'] },
+  { sheet: 'Patients',           set: 'patients',           text: ['UHID', 'Old UHID', 'Phone'] },
+  { sheet: 'Optical',            set: 'optical',            text: ['UHID', 'Phone', 'Bill No'] },
+  { sheet: 'Pharmacy',           set: 'pharmacy',           text: ['UHID', 'Phone', 'Bill No'] },
+  { sheet: 'Daily Collection',   set: 'collection',         text: [] },
+  { sheet: 'Stock',              set: 'stock',              text: ['Batch'] },
 ];
+const PAGE = 1000;
 
 function prop_(k, required) {
   const v = PropertiesService.getScriptProperties().getProperty(k);
@@ -29,65 +28,59 @@ function prop_(k, required) {
   return v;
 }
 
-function login_() {
-  const res = UrlFetchApp.fetch(prop_('SUPABASE_URL', true) + '/auth/v1/token?grant_type=password', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { apikey: prop_('SUPABASE_ANON_KEY', true) },
-    payload: JSON.stringify({ email: prop_('SYNC_EMAIL', true), password: prop_('SYNC_PASSWORD', true) }),
-  });
-  if (res.getResponseCode() !== 200) throw new Error('Sync login failed: ' + res.getContentText());
-  return JSON.parse(res.getContentText()).access_token;
-}
-
-function fetchAll_(token, t) {
+function fetchSet_(set) {
   const rows = [];
-  for (let offset = 0; ; offset += 1000) {
-    const url = prop_('SUPABASE_URL', true) + '/rest/v1/' + t.table + '?select=' + encodeURIComponent(t.select) +
-      '&order=created_at.asc,id.asc&limit=1000&offset=' + offset;
-    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { apikey: prop_('SUPABASE_ANON_KEY', true), Authorization: 'Bearer ' + token } });
-    if (res.getResponseCode() !== 200) throw new Error(t.table + ': ' + res.getContentText());
+  for (let offset = 0; ; offset += PAGE) {
+    const res = UrlFetchApp.fetch(prop_('SUPABASE_URL', true) + '/rest/v1/rpc/sync_export', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { apikey: prop_('SUPABASE_ANON_KEY', true), Authorization: 'Bearer ' + prop_('SUPABASE_ANON_KEY', true) },
+      payload: JSON.stringify({ p_token: prop_('SYNC_TOKEN', true), p_set: set, p_offset: offset, p_limit: PAGE }),
+    });
+    if (res.getResponseCode() !== 200) throw new Error(set + ': ' + res.getContentText().slice(0, 200));
     const page = JSON.parse(res.getContentText());
     rows.push.apply(rows, page);
-    if (page.length < 1000) return rows;
+    if (page.length < PAGE) return rows;
   }
 }
 
-function flatten_(o, prefix, out) {
-  Object.keys(o).forEach(function (k) {
-    const v = o[k], key = prefix ? prefix + '.' + k : k;
-    if (v !== null && typeof v === 'object' && !Array.isArray(v)) flatten_(v, key, out);
-    else out[key] = (v === null || v === undefined) ? '' : (typeof v === 'object' ? JSON.stringify(v) : v);
-  });
-  return out;
-}
-
-function writeSheet_(name, rows) {
+function writeSheet_(def, rows) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = ss.getSheetByName(name) || ss.insertSheet(name);
-  const hide = (prop_('HIDE_COLUMNS') || '').split(',').map(function (s) { return s.trim(); }).filter(String);
-  const flat = rows.map(function (r) { return flatten_(r, '', {}); });
-  const header = [];
-  flat.forEach(function (r) { Object.keys(r).forEach(function (k) { if (header.indexOf(k) < 0 && hide.indexOf(k) < 0) header.push(k); }); });
+  const sh = ss.getSheetByName(def.sheet) || ss.insertSheet(def.sheet);
+  const existing = Math.max(sh.getLastRow() - 1, 0);
+  // Safety brake: never wipe a good copy if the database suddenly returns far fewer rows.
+  if (existing > 20 && rows.length < existing * 0.5) {
+    throw new Error('Skipped: database returned ' + rows.length + ' rows but the sheet has ' + existing + '. Check manually.');
+  }
+  if (!rows.length) { sh.clearContents(); sh.getRange(1, 1).setValue('(no rows yet)'); return 0; }
+  const header = Object.keys(rows[0]).filter(function (k) { return k.charAt(0) !== '_'; });
+  const ordered = rows.slice().reverse();                     // newest first
+  const values = [header].concat(ordered.map(function (r) {
+    return header.map(function (h) { const v = r[h]; return v === null || v === undefined ? '' : v; });
+  }));
   sh.clearContents();
-  if (!header.length) { sh.getRange(1, 1).setValue('(no rows yet)'); return 0; }
-  const values = [header].concat(flat.map(function (r) { return header.map(function (h) { return r[h] === undefined ? '' : r[h]; }); }));
+  sh.getRange(1, 1, values.length, header.length).setNumberFormat('General');
+  def.text.forEach(function (name) {                           // keep UHID / phone / receipt numbers as text
+    const i = header.indexOf(name);
+    if (i >= 0) sh.getRange(1, i + 1, values.length, 1).setNumberFormat('@');
+  });
   for (let i = 0; i < values.length; i += 5000) {
     const chunk = values.slice(i, i + 5000);
     sh.getRange(i + 1, 1, chunk.length, header.length).setValues(chunk);
   }
+  if (sh.getMaxRows() > values.length + 50) sh.deleteRows(values.length + 51, sh.getMaxRows() - values.length - 50);
   sh.setFrozenRows(1);
-  sh.getRange(1, 1, 1, header.length).setFontWeight('bold');
+  sh.getRange(1, 1, 1, header.length).setFontWeight('bold').setBackground('#e8f0fe');
   return rows.length;
 }
 
 function syncAll() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return;           // another run is still going
+  if (!lock.tryLock(30000)) return;
   try {
-    const token = login_(), status = [['Sheet', 'Rows', 'Result', 'Time']];
-    TABLES.forEach(function (t) {
-      try { status.push([t.sheet, writeSheet_(t.sheet, fetchAll_(token, t)), 'OK', new Date()]); }
-      catch (e) { status.push([t.sheet, '', 'ERROR: ' + String(e).slice(0, 300), new Date()]); }
+    const status = [['Sheet', 'Rows', 'Result', 'Last run']];
+    SETS.forEach(function (def) {
+      try { status.push([def.sheet, writeSheet_(def, fetchSet_(def.set)), 'OK', new Date()]); }
+      catch (e) { status.push([def.sheet, '', 'ERROR: ' + String(e).slice(0, 300), new Date()]); }
     });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const st = ss.getSheetByName('_Sync status') || ss.insertSheet('_Sync status');
@@ -96,20 +89,26 @@ function syncAll() {
   } finally { lock.releaseLock(); }
 }
 
+/** Saves one dated .xlsx per day (keeps the latest 60). */
 function saveExcelCopy_() {
   const folderId = prop_('XLSX_FOLDER_ID');
   if (!folderId) return;
-  const id = SpreadsheetApp.getActiveSpreadsheet().getId();
-  const blob = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=xlsx',
-    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob().setName('Batra EHR data.xlsx');
-  const folder = DriveApp.getFolderById(folderId), old = folder.getFilesByName('Batra EHR data.xlsx');
+  const name = 'Batra EHR data ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd') + '.xlsx';
+  const folder = DriveApp.getFolderById(folderId);
+  const old = folder.getFilesByName(name);
   while (old.hasNext()) old.next().setTrashed(true);
+  const blob = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + SpreadsheetApp.getActiveSpreadsheet().getId() + '/export?format=xlsx',
+    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob().setName(name);
   folder.createFile(blob);
+  const all = [], it = folder.getFiles();
+  while (it.hasNext()) { const f = it.next(); if (/^Batra EHR data \d{4}-\d{2}-\d{2}\.xlsx$/.test(f.getName())) all.push(f); }
+  all.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; });
+  all.slice(60).forEach(function (f) { f.setTrashed(true); });
 }
 
 /** Run once: checks the settings, does the first sync and schedules a sync every 10 minutes. */
 function setup() {
-  ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SYNC_EMAIL', 'SYNC_PASSWORD'].forEach(function (k) { prop_(k, true); });
+  ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SYNC_TOKEN'].forEach(function (k) { prop_(k, true); });
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncAll') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncAll').timeBased().everyMinutes(10).create();
   syncAll();
