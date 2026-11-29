@@ -1,30 +1,31 @@
-# Google Sheets / Excel sync (one-way, read-only)
+# Automatic Google Sheet copy of the EHR data
 
-The EHR database stays the single source of truth. A small Google Apps Script copies the data into a Google Sheet every 10 minutes.
-Editing the sheet never changes the EHR.
+Every 10 minutes the sheet is refreshed from Supabase. Tabs: OPD, OPD Investigations, IPD, Receipts, Patients, Optical, Pharmacy, Daily Collection, Stock, plus `_Sync status`. A dated .xlsx backup is saved to Drive daily. The sheet is read-only in effect: editing it never changes the EHR (and edits are overwritten at the next sync).
 
-## 1. Create a read-only "Sync" user
-1. Supabase → Authentication → Users → Add user. Use an email like `sheets-sync@yourdomain` and a long random password. Tick **Auto Confirm**.
-2. In the EHR open **Staff & Roles** and set that user's role to **Sync**. This role can read data but cannot change anything (enforced by the database).
-3. Make sure `supabase/schema_12_tighten_access.sql` has been run.
+## 1. Database (Supabase, once)
+1. SQL Editor → run `supabase/schema_20_sheet_export.sql`.
+2. Make a long random token (for example 40+ random letters/digits). Run, replacing `YOUR_LONG_RANDOM_TOKEN`:
+```sql
+insert into sync_tokens(name, token_hash)
+values ('Google Sheet', encode(sha256(convert_to('YOUR_LONG_RANDOM_TOKEN','utf8')),'hex'));
+```
+Keep the token only for step 3. The database stores just its hash. To switch syncing off any time: `update sync_tokens set active=false;`
 
-## 2. Create the sheet and script
-1. Create a new Google Sheet in the hospital's Google account (turn on 2-Step Verification for that account).
-2. Extensions → Apps Script. Delete the sample code and paste the whole of `Code.gs`.
-3. Project Settings (gear icon) → Script properties → add:
-   - `SUPABASE_URL` = your project URL (Supabase → Project Settings → API)
-   - `SUPABASE_ANON_KEY` = the **anon / public** key (never the service_role key)
-   - `SYNC_EMAIL` and `SYNC_PASSWORD` = the Sync user from step 1
-   - optional `HIDE_COLUMNS` = e.g. `phone,address` to keep those columns out of the sheet
-4. In the editor choose the function **setup** and click Run. Approve the permissions. It does the first sync and schedules one every 10 minutes.
-5. Open the `_Sync status` tab to see each table's row count and any error.
+## 2. Google Sheet
+1. Create a new Google Sheet (e.g. "Batra EHR Data") with the hospital Google account. Do not share it widely: it contains patient data.
+2. Extensions → Apps Script. Delete the sample code and paste all of `Code.gs`. Save.
 
-## 3. Excel file on the hospital PC (optional)
-1. Create a folder in Google Drive, open it and copy the long ID at the end of its URL.
-2. Add the script property `XLSX_FOLDER_ID` = that ID.
-3. Install **Google Drive for desktop** on the hospital PC and make the folder available offline.
-   `Batra EHR data.xlsx` will then be refreshed on the PC about every 10 minutes.
+## 3. Settings
+Apps Script → Project Settings (gear) → Script Properties → add:
+- `SUPABASE_URL` = your project URL
+- `SUPABASE_ANON_KEY` = the anon (public) key
+- `SYNC_TOKEN` = the token from step 1
+- `XLSX_FOLDER_ID` (optional) = ID of a Drive folder for daily .xlsx copies (the part after `/folders/` in its URL)
 
-## Privacy
-The sheet is a full copy of patient data. Keep it private to a few people, never share it as "anyone with the link",
-and use `HIDE_COLUMNS` if some columns are not needed. Treat it with the same care as the EHR itself.
+## 4. Start
+Select function `setup` → Run → allow permissions. The first sync fills the tabs and sets the 10-minute schedule. Check `_Sync status` (all rows should say OK).
+
+Notes
+- Safety brake: if the database ever returns less than half of the rows already in a tab, that tab is not overwritten and an error shows in `_Sync status`.
+- Payments are shown as they are in the database: a cancelled receipt is marked Cancelled and its refund entry shows as Refund / reversal.
+- Use sheet sharing carefully; turn on 2-step verification on the Google account.

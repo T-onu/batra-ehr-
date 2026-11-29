@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Search, Plus } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { supabase, ageTxt } from '../lib/supabase'
 import Receipt from '../components/Receipt'
 import OpdRegister from '../components/OpdRegister'
 import PatientProfile from './PatientProfile'
@@ -19,7 +19,7 @@ export default function Patients({profile}){
     {msg&&<p className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-700">{msg}</p>}
     <div className="card divide-y divide-slate-100">{list.length===0&&<p className="p-10 text-center text-sm text-slate-400">No patients found.</p>}
       {list.map(p=><div key={p.id} onClick={()=>setViewId(p.id)} className="flex cursor-pointer items-center gap-3 px-4 py-3.5 hover:bg-slate-50 sm:px-5"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-navy-50 text-sm font-bold text-navy">{p.name[0]}</div>
-        <div className="min-w-0 flex-1"><div className="truncate font-semibold">{p.name}</div><div className="truncate text-xs text-slate-400">{p.age&&p.age+'y · '}{p.sex} · {p.phone}</div></div>
+        <div className="min-w-0 flex-1"><div className="truncate font-semibold">{p.name}</div><div className="truncate text-xs text-slate-400">{ageTxt(p)&&ageTxt(p)+' · '}{p.sex} · {p.phone}</div></div>
         <span className="rounded-lg bg-navy-50 px-2 py-1 text-xs font-bold text-navy">{p.uhid}</span></div>)}</div>
     {open&&<OpdRegister onClose={()=>setOpen(false)} onDone={done}/>}
     {rcpt&&<Receipt b={rcpt} onClose={()=>setRcpt(null)}/>}</div>

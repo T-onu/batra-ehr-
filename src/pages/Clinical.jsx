@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Eye, Save, History } from 'lucide-react'
-import { supabase, today } from '../lib/supabase'
+import { supabase, today, ageTxt } from '../lib/supabase'
 import PrintSheet from '../components/PrintSheet'
 const eye=()=>({od:'',os:''})
 const blank=()=>({complaints:'',diagnosis:'',pastHistory:'',systemic:'',
@@ -11,7 +11,7 @@ const SLIT=[['lids','Lids'],['conj','Conjunctiva'],['cornea','Cornea'],['ac','An
 export default function Clinical({profile}){
   const [q,setQ]=useState([]),[sel,setSel]=useState(null),[f,setF]=useState(blank()),[hist,setHist]=useState([]),[doc,setDoc]=useState(profile?.name||''),[msg,setMsg]=useState(''),[rx,setRx]=useState(false)
   const canEdit=['Doctor','Admin','Super Admin'].includes(profile?.role)
-  const loadQ=async()=>{const {data}=await supabase.from('visits').select('*, patients(id,name,age,sex,phone,uhid)').eq('visit_date',today()).eq('kind','OPD').neq('status','Cancelled').order('token');setQ(data||[])}
+  const loadQ=async()=>{const {data}=await supabase.from('visits').select('*, patients(id,name,age,age_months,sex,phone,uhid)').eq('visit_date',today()).eq('kind','OPD').neq('status','Cancelled').order('token');setQ(data||[])}
   useEffect(()=>{loadQ();const ch=supabase.channel('clin').on('postgres_changes',{event:'*',schema:'public',table:'visits'},loadQ).subscribe();const iv=setInterval(loadQ,15000);return()=>{supabase.removeChannel(ch);clearInterval(iv)}},[])
   const open=async v=>{setSel(v);setMsg('');
     const {data:e}=await supabase.from('exams').select('*').eq('visit_id',v.id).maybeSingle(); setF(e?{...blank(),...e.data}:blank()); setDoc(e?.doctor||profile?.name||'')
@@ -27,7 +27,7 @@ export default function Clinical({profile}){
     <div className="card divide-y divide-slate-100">{q.length===0&&<p className="p-10 text-center text-sm text-slate-400">No OPD patients today.</p>}
       {q.map(v=><button key={v.id} onClick={()=>open(v)} className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-navy text-sm font-extrabold text-white">{v.token}</span>
-        <span className="flex-1"><b className="block text-sm">{v.patients?.name}</b><span className="text-xs text-slate-400">{v.patients?.uhid} · {v.patients?.age}y {v.patients?.sex}</span></span>
+        <span className="flex-1"><b className="block text-sm">{v.patients?.name}</b><span className="text-xs text-slate-400">{v.patients?.uhid} · {ageTxt(v.patients)} {v.patients?.sex}</span></span>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">{v.status}</span></button>)}</div></div>
   return <div className="space-y-4">
     <div className="card flex flex-wrap items-center gap-3 bg-gradient-to-r from-navy to-accent p-5 text-white"><Eye/>
@@ -52,7 +52,7 @@ export default function Clinical({profile}){
     {canEdit&&<div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 p-3 backdrop-blur md:bottom-4"><input className="inp max-w-[220px]" placeholder="Doctor name" value={doc} onChange={e=>setDoc(e.target.value)}/>
       <span className="flex-1 text-xs font-medium text-emerald-600">{msg}</span><button className="btn !bg-emerald-600" onClick={()=>setRx(true)}>Print Rx</button><button className="btn" onClick={save}><Save size={16}/>Save exam</button></div>}
     {rx&&<PrintSheet title="PRESCRIPTION" meta={[sel.visit_no,new Date().toLocaleDateString('en-GB')]} onClose={()=>setRx(false)}>
-      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-xs"><div>Patient: <b>{sel.patients.name}</b></div><div>Age / Sex: <b>{sel.patients.age||'—'} / {sel.patients.sex||'—'}</b></div><div>UHID: <b>{sel.patients.uhid}</b></div></div>
+      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-xs"><div>Patient: <b>{sel.patients.name}</b></div><div>Age / Sex: <b>{ageTxt(sel.patients,true)||'—'} / {sel.patients.sex||'—'}</b></div><div>UHID: <b>{sel.patients.uhid}</b></div></div>
       {f.complaints&&<p className="text-xs"><b className="text-navy">Complaints:</b> {f.complaints}</p>}{f.diagnosis&&<p className="text-xs"><b className="text-navy">Diagnosis:</b> {f.diagnosis}</p>}
       <table className="w-full text-center text-xs"><thead><tr className="border-y bg-slate-50"><th/><th>Dist VA</th><th>Near VA</th><th>IOP</th><th>Sph</th><th>Cyl</th><th>Axis</th><th>Add</th></tr></thead><tbody>
         {['od','os'].map(e=><tr key={e} className="border-b border-slate-100"><td className="p-1.5 font-bold uppercase">{e}</td><td>{f.vision.dist[e]}</td><td>{f.vision.near[e]}</td><td>{f.iop[e]}</td><td>{f.refraction[e].sph}</td><td>{f.refraction[e].cyl}</td><td>{f.refraction[e].axis}</td><td>{f.refraction[e].add}</td></tr>)}</tbody></table>
