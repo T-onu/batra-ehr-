@@ -19,7 +19,7 @@ const Cb=({on})=><span className="mr-1 inline-block h-[10px] w-[10px] border bor
 export default function Discharge({profile}){
   const canEdit=['Doctor','Admin','Super Admin'].includes(profile?.role)
   const [list,setList]=useState([]),[sel,setSel]=useState(null),[f,setF]=useState(blank()),[msg,setMsg]=useState(''),[show,setShow]=useState(false),[drugs,setDrugs]=useState([]),[q,setQ]=useState('')
-  useEffect(()=>{supabase.from('admissions').select('*, patients(name,uhid,age,age_months,sex,phone,address,father_name,relation), beds(bed_no,ward)').in('status',['Admitted','Discharged']).order('created_at',{ascending:false}).limit(60).then(({data})=>setList(data||[]))
+  useEffect(()=>{supabase.from('admissions').select('*, patients(name,uhid,age,age_months,age_weeks,age_days,sex,phone,address,father_name,relation), beds(bed_no,ward)').in('status',['Admitted','Discharged']).order('created_at',{ascending:false}).limit(60).then(({data})=>setList(data||[]))
     supabase.from('stock_items').select('product').eq('module','pharmacy').limit(500).then(({data})=>setDrugs([...new Set((data||[]).map(x=>x.product))].sort()))},[])
   // Everything that already exists in the records for this admission (the doctor can change any of it)
   const fromRecords=async a=>{const [{data:ex},{data:inv}]=await Promise.all([supabase.from('exams').select('doctor,data,created_at').eq('patient_id',a.patient_id).order('created_at',{ascending:false}).limit(1),

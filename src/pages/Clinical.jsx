@@ -11,7 +11,7 @@ const SLIT=[['lids','Lids'],['conj','Conjunctiva'],['cornea','Cornea'],['ac','An
 export default function Clinical({profile}){
   const [q,setQ]=useState([]),[sel,setSel]=useState(null),[f,setF]=useState(blank()),[hist,setHist]=useState([]),[doc,setDoc]=useState(profile?.name||''),[msg,setMsg]=useState(''),[rx,setRx]=useState(false)
   const canEdit=['Doctor','Admin','Super Admin'].includes(profile?.role)
-  const loadQ=async()=>{const {data}=await supabase.from('visits').select('*, patients(id,name,age,age_months,sex,phone,uhid)').eq('visit_date',today()).eq('kind','OPD').neq('status','Cancelled').order('token');setQ(data||[])}
+  const loadQ=async()=>{const {data}=await supabase.from('visits').select('*, patients(id,name,age,age_months,age_weeks,age_days,sex,phone,uhid)').eq('visit_date',today()).eq('kind','OPD').neq('status','Cancelled').order('token');setQ(data||[])}
   useEffect(()=>{loadQ();const ch=supabase.channel('clin').on('postgres_changes',{event:'*',schema:'public',table:'visits'},loadQ).subscribe();const iv=setInterval(loadQ,15000);return()=>{supabase.removeChannel(ch);clearInterval(iv)}},[])
   const open=async v=>{setSel(v);setMsg('');
     const {data:e}=await supabase.from('exams').select('*').eq('visit_id',v.id).maybeSingle(); setF(e?{...blank(),...e.data}:blank()); setDoc(e?.doctor||profile?.name||'')
