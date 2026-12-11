@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Search, X, Printer, FileCheck2 } from 'lucide-react'
 import { supabase, inr, ageTxt } from '../lib/supabase'
 import FinalBill from '../components/FinalBill'
-const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Other'],STATUS=['Discharged to Home','Referred to another hospital','LAMA (Left against medical advice)','DAMA (Discharged on request)','Absconded','Expired']
+const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Dr. Dipesh Bambah','Other'],STATUS=['Discharged to Home','Referred to another hospital','LAMA (Left against medical advice)','DAMA (Discharged on request)','Absconded','Expired']
 const dt=d=>d?new Date(d).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'}):'—'
 // IPD Consolidated Full & Final Bill. Everything is fetched from the patient's account; nothing is typed in manually.
 export default function Billing({profile}){

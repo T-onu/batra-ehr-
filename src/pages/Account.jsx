@@ -4,7 +4,7 @@ import { supabase, inr, ageTxt } from '../lib/supabase'
 import Receipt from '../components/Receipt'
 import PrintSheet from '../components/PrintSheet'
 import { words } from '../lib/words'
-const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Other'],SUG=['Room rent','OT charges','Surgeon fee','Anaesthesia','Nursing charges','Medicines','Consumables','IOL / implant','Investigations']
+const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Dr. Dipesh Bambah','Other'],SUG=['Room rent','OT charges','Surgeon fee','Anaesthesia','Nursing charges','Medicines','Consumables','IOL / implant','Investigations']
 const dt=d=>d?new Date(d).toLocaleDateString('en-GB'):'—'
 const Modal=({title,onClose,children})=><div className="fixed inset-0 z-40 grid place-items-end bg-slate-900/40 backdrop-blur-sm sm:place-items-center sm:p-4"><div className="card max-h-[92dvh] w-full max-w-lg space-y-3 overflow-y-auto rounded-b-none p-5 sm:rounded-b-2xl"><div className="flex items-center justify-between"><h2 className="text-lg font-extrabold text-navy">{title}</h2><button onClick={onClose}><X/></button></div>{children}</div></div>
 export default function Account({profile}){
