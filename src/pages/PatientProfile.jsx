@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Pencil, Save } from 'lucide-react'
-import { supabase, inr, ageTxt, AGE_UNITS, ageUnitOf, ageValue, ageError, agePatch } from '../lib/supabase'
+import { supabase, inr, ageTxt, ageParts, ageError, agePatch } from '../lib/supabase'
+import AgeInput from '../components/AgeInput'
 import Receipt from '../components/Receipt'
 import OpdRegister from '../components/OpdRegister'
 import CorrectBill from '../components/CorrectBill'
@@ -18,9 +19,8 @@ export default function PatientProfile({id,profile,onBack}){
     supabase.from('investigations').select('*').eq('patient_id',id).order('created_at',{ascending:false})])
     setP(a.data);setF(a.data||{});setD({visits:v.data||[],exams:e.data||[],bills:b.data||[],adm:m.data||[],docs:dc.data||[],inv:iv.data||[]})}
   useEffect(()=>{load()},[id])
-  const save=async()=>{if(!f.name?.trim())return setMsg('Name is required');const au=f.au??ageUnitOf(p),av=f.av??ageValue(p)
-    const ae=ageError(au,av);if(ae)return setMsg(ae)
-    const {error}=await supabase.from('patients').update({name:f.name.trim(),...agePatch(au,av,p),sex:f.sex,phone:f.phone,address:f.address,relation:f.relation||'S/O',father_name:(f.father_name||'').trim()||null}).eq('id',id)
+  const save=async()=>{if(!f.name?.trim())return setMsg('Name is required');const ap=f.ap??ageParts(p),ae=ageError(ap);if(ae)return setMsg(ae)
+    const {error}=await supabase.from('patients').update({name:f.name.trim(),...agePatch(ap,p),sex:f.sex,phone:f.phone,address:f.address,relation:f.relation||'S/O',father_name:(f.father_name||'').trim()||null}).eq('id',id)
     if(error)return setMsg(error.message);setMsg('Saved ✓');setEd(false);load()}
   const cancel=async b=>{const reason=prompt(`Cancel bill ${b.bill_no}?${Number(b.paid)>0?`\nThe ₹${Number(b.paid)} received on this bill will be refunded and a refund receipt will be created.`:''}\nEnter a reason (required):`);if(!reason?.trim())return
     const {data,error}=await supabase.rpc('cancel_bill',{p_bill:b.id,p_reason:reason.trim()});if(error)alert(error.message);else{if(data?.refund_no)alert(`Bill cancelled. Refund receipt ${data.refund_no} for ₹${data.refunded}.`);load()}}
@@ -31,7 +31,7 @@ export default function PatientProfile({id,profile,onBack}){
   const Sec=({t,n,children})=><div className="card overflow-hidden"><div className="border-b border-slate-100 px-5 py-3 font-bold text-navy">{t} <span className="text-xs font-medium text-slate-400">({n})</span></div><div className="divide-y divide-slate-100">{n===0?<p className="p-6 text-center text-xs text-slate-400">Nothing here yet.</p>:children}</div></div>
   return <div className="space-y-4"><button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-accent"><ArrowLeft size={16}/>Patients</button>
     <div className="card p-5">{ed?<div className="grid gap-3 sm:grid-cols-2">{[['name','Name'],['phone','Phone'],['address','Address']].map(([k,l])=><div key={k}><label className="lbl">{l}</label><input className="inp" value={f[k]||''} onChange={e=>setF({...f,[k]:e.target.value})}/></div>)}
-        <div><label className="lbl">Age</label><div className="flex gap-2"><input className="inp" type="number" min="0" min={AGE_UNITS[f.au??ageUnitOf(p)].min} max={AGE_UNITS[f.au??ageUnitOf(p)].max} value={f.av??ageValue(p)} onChange={e=>setF({...f,av:e.target.value})}/><select className="inp !w-32" value={f.au??ageUnitOf(p)} onChange={e=>setF({...f,au:e.target.value})}>{Object.keys(AGE_UNITS).map(u=><option key={u}>{u}</option>)}</select></div></div>
+        <AgeInput value={f.ap??ageParts(p)} onChange={v=>setF({...f,ap:v})}/>
         <div><label className="lbl">Sex</label><select className="inp" value={f.sex||''} onChange={e=>setF({...f,sex:e.target.value})}><option>Male</option><option>Female</option><option>Other</option></select></div>
         <div><label className="lbl">Relation</label><select className="inp" value={f.relation||'S/O'} onChange={e=>setF({...f,relation:e.target.value})}>{['S/O','D/O','W/O','C/O'].map(x=><option key={x}>{x}</option>)}</select></div>
         <div><label className="lbl">Father / husband / guardian name</label><input className="inp" value={f.father_name||''} onChange={e=>setF({...f,father_name:e.target.value})}/></div>

@@ -4,7 +4,7 @@ import { supabase, inr } from '../lib/supabase'
 import Receipt from '../components/Receipt'
 import PatientPick from '../components/PatientPick'
 import ProcedurePick from '../components/ProcedurePick'
-const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Other']
+const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Dr. Dipesh Bambah','Other']
 export default function Investigations({profile}){
   const role=profile?.role,canBill=['Doctor','Admin','Super Admin'].includes(role),canPay=['Admin','Super Admin'].includes(role),isAdm=['Admin','Super Admin'].includes(role)
   const [tab,setTab]=useState('new'),[cat,setCat]=useState([]),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[rcpt,setRcpt]=useState(null)
