@@ -28,3 +28,6 @@ do $$ declare v record; def text; nd text; m text[]; pre text; expr text; begin
       execute format('drop view export.%I',v.viewname); execute format('create view export.%I as %s',v.viewname,nd);
     end if;
   end loop; end $$;
+
+-- make the API see the new columns straight away
+notify pgrst, 'reload schema';

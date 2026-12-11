@@ -3,7 +3,7 @@ import { Search, X, Trash2 } from 'lucide-react'
 import { supabase, inr, today } from '../lib/supabase'
 import Receipt from '../components/Receipt'
 import ProcedurePick from '../components/ProcedurePick'
-const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Other'],GLASS=['Single Vision','Bifocal','Progressive','Blue Cut','Anti-Glare','Photochromic','Polycarbonate','High Index']
+const AUTH=['Dr. Akhil Batra','Dr. Sunanda','Dr. Dipesh Bambah','Other'],GLASS=['Single Vision','Bifocal','Progressive','Blue Cut','Anti-Glare','Photochromic','Polycarbonate','High Index']
 const dleft=d=>d?Math.ceil((new Date(d)-new Date(today()))/864e5):null
 const call=async(fn,a)=>{const {data,error}=await supabase.rpc(fn,a);if(error)throw error;return data}
 const fetchAll=async mk=>{let o=[],i=0;for(;;){const {data,error}=await mk().range(i*1000,i*1000+999);if(error)throw error;o=o.concat(data||[]);if((data||[]).length<1000)return o;i++}}
